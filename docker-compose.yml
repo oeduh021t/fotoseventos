@@ -1,0 +1,68 @@
+services:
+
+  postgres:
+    image: postgres:17
+    container_name: eventphoto-postgres
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ}
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - ./postgres/data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - eventphoto
+
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+
+    container_name: eventphoto-api
+
+    restart: unless-stopped
+
+    working_dir: /app
+
+    env_file:
+      - .env
+
+    environment:
+      TZ: ${TZ}
+
+    volumes:
+      - ./api:/app
+      - /app/node_modules
+      - ./frontend:/event-photo/frontend
+      - ./uploads:/app/uploads
+    ports:
+      - "3000:3000"
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    networks:
+      - eventphoto
+
+
+networks:
+  eventphoto:
+    driver: bridge

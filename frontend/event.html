@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <title>📸 Compartilhe suas Fotos</title>
+  
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: #000;
+      color: #fff;
+      margin: 0;
+      padding: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    /* Cabeçalho fixo no topo */
+    header {
+      width: 100%;
+      padding: 20px 15px 10px 15px;
+      text-align: center;
+      z-index: 10;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: -0.5px;
+    }
+    header p {
+      margin: 4px 0 0 0;
+      font-size: 12px;
+      color: #aaa;
+    }
+
+    /* O pulo do gato: Centraliza o bloco da câmera perfeitamente na vertical */
+    .viewport-container {
+      position: relative;
+      width: 90%;
+      max-width: 400px;
+      aspect-ratio: 3 / 4; /* Mantém a proporção padrão de fotografia */
+      max-height: 58vh;    /* Reduzido de 65vh para 58vh para liberar espaço para o botão */
+      margin: auto 0;      /* Absorve o excesso de tela em cima e embaixo igualmente */
+      background: #111;
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+    }
+
+    video, img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      position: absolute;
+    }
+
+    /* Botão flutuante de alternar câmera */
+    .btn-switch {
+      position: absolute;
+      top: 15px;
+      right: 15px;
+      background: rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: none;
+      color: white;
+      border-radius: 50%;
+      width: 42px;
+      height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      cursor: pointer;
+      z-index: 15;
+    }
+
+    /* Painel Inferior estável e longe da borda do sistema */
+    .control-panel {
+      width: 100%;
+      max-width: 400px;
+      padding: 15px 20px 0 20px; /* Deixa o fundo livre */
+      margin: auto 0 max(35px, env(safe-area-inset-bottom)) 0; /* Empurra todo o painel 35px para cima */
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      z-index: 10;
+    }
+
+    /* Botão de captura firme e centralizado */
+    .shutter-button {
+      width: 74px;
+      height: 74px;
+      border-radius: 50%;
+      background: #fff;
+      border: 5px solid #000;
+      outline: 2px solid #fff;
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+    .shutter-button:active {
+      transform: scale(0.9);
+    }
+
+    /* Container de botões pós-captura */
+    .action-container {
+      display: flex;
+      gap: 12px;
+      width: 100%;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 15px;
+      border: none;
+      border-radius: 14px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background 0.2s, transform 0.1s;
+    }
+    .btn:active { transform: scale(0.98); }
+
+    .btn-cancel { background: #222; color: #ff3b30; border: 1px solid #333; }
+    .btn-send { background: #007aff; color: white; }
+    .btn-send:disabled { background: #444; color: #888; cursor: not-allowed; }
+
+    /* Spinner de Carregamento */
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 3px solid rgba(255,255,255,0.3);
+      border-radius: 50%;
+      border-top-color: #fff;
+      animation: spin 0.8s linear infinite;
+      display: none;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Galeria dos Noivos</h1>
+  <p>Sua foto irá direto para o álbum digital</p>
+</header>
+
+<div class="viewport-container">
+  <button class="btn-switch" onclick="switchCamera()">🔄</button>
+  <video id="video" autoplay playsinline></video>
+  <img id="preview" style="display: none;" />
+</div>
+
+<canvas id="canvas" style="display:none;"></canvas>
+
+<div class="control-panel">
+  <button id="btn-shutter" class="shutter-button" onclick="takePhoto()"></button>
+
+  <div id="group-actions" class="action-container" style="display: none;">
+    <button class="btn btn-cancel" onclick="cancelPhoto()">Retocar</button>
+    <button id="btn-send" class="btn btn-send" onclick="uploadPhoto()">
+      <span class="spinner" id="btn-spinner"></span>
+      <span id="btn-text">Enviar Foto</span>
+    </button>
+  </div>
+</div>
+
+<script>
+let video = document.getElementById("video");
+let canvas = document.getElementById("canvas");
+let preview = document.getElementById("preview");
+
+let btnShutter = document.getElementById("btn-shutter");
+let groupActions = document.getElementById("group-actions");
+let btnSend = document.getElementById("btn-send");
+let btnSpinner = document.getElementById("btn-spinner");
+let btnText = document.getElementById("btn-text");
+
+let imageBlob = null;
+let currentStream = null;
+let useFacingMode = "environment"; 
+
+function startCamera() {
+  if (currentStream) {
+    currentStream.getTracks().forEach(track => track.stop());
+  }
+
+  navigator.mediaDevices.getUserMedia({ 
+    video: { facingMode: useFacingMode, width: { ideal: 1080 }, height: { ideal: 1440 } } 
+  })
+  .then(stream => {
+    currentStream = stream;
+    video.srcObject = stream;
+  })
+  .catch(err => {
+    alert("Para enviar fotos, permita o acesso à câmera.");
+  });
+}
+
+function switchCamera() {
+  useFacingMode = (useFacingMode === "environment") ? "user" : "environment";
+  startCamera();
+}
+
+function takePhoto() {
+  const ctx = canvas.getContext("2d");
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  
+  ctx.drawImage(video, 0, 0);
+
+  canvas.toBlob(blob => {
+    imageBlob = blob;
+    preview.src = URL.createObjectURL(blob);
+    
+    video.style.display = "none";
+    preview.style.display = "block";
+    
+    btnShutter.style.display = "none";
+    groupActions.style.display = "flex";
+  }, "image/jpeg", 0.85);
+}
+
+function cancelPhoto() {
+  imageBlob = null;
+  video.style.display = "block";
+  preview.style.display = "none";
+  
+  btnShutter.style.display = "block";
+  groupActions.style.display = "none";
+}
+
+async function uploadPhoto() {
+  if (!imageBlob) return;
+
+  btnSend.disabled = true;
+  btnSpinner.style.display = "block";
+  btnText.innerText = "Enviando...";
+
+  const formData = new FormData();
+  formData.append("photo", imageBlob, "photo.jpg");
+
+  const code = new URLSearchParams(window.location.search).get("code") || "default";
+
+  try {
+    const res = await fetch(`/e/${code}/photos`, {
+      method: "POST",
+      body: formData
+    });
+
+    if (res.ok) {
+      alert("Enviada! Obrigado por fazer parte desse momento! 🥂");
+      cancelPhoto();
+    } else {
+      alert("Erro ao salvar a foto. Tente novamente.");
+    }
+  } catch (error) {
+    alert("Erro de conexão. Verifique sua internet.");
+  } finally {
+    btnSend.disabled = false;
+    btnSpinner.style.display = "none";
+    btnText.innerText = "Enviar Foto";
+  }
+}
+
+window.addEventListener("DOMContentLoaded", startCamera);
+</script>
+
+</body>
+</html>
